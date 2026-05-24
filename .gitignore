@@ -1,0 +1,149 @@
+# gargoyle-cert .gitignore
+# last cleaned up: sometime in feb, gave up after 20 min
+# TODO: ask Renata to add her java garbage too, tired of seeing target/ show up in PRs
+
+# ====== OS nonsense ======
+.DS_Store
+.DS_Store?
+._*
+.Spotlight-V100
+.Trashes
+ehthumbs.db
+Thumbs.db
+desktop.ini
+
+# pourquoi est-ce que mon mac génère autant de fichiers inutiles
+.AppleDouble
+.LSOverride
+Icon
+
+# ====== secrets — DO NOT COMMIT (again) ======
+.env
+.env.*
+!.env.example
+.env.local
+.env.production
+secrets.yml
+secrets.json
+config/secrets.*
+*_credentials.json
+gargoyle_api_keys.txt
+# JIRA-4471 — Pieter committed his AWS key AGAIN last month, hence all this
+*.pem
+*.key
+*.p12
+*.pfx
+private/
+certs/local/
+# не трогай это
+auth_tokens/
+
+# ====== python ======
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+build/
+develop-eggs/
+dist/
+downloads/
+eggs/
+.eggs/
+lib/
+lib64/
+parts/
+sdist/
+var/
+wheels/
+*.egg-info/
+.installed.cfg
+*.egg
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+htmlcov/
+.coverage
+coverage.xml
+
+# ====== node (why do we even have node stuff in here, CR-2291) ======
+node_modules/
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+.pnpm-debug.log*
+.npm
+dist/
+.next/
+.nuxt/
+
+# ====== java / maven / gradle (Renata I'm looking at you) ======
+target/
+*.class
+*.jar
+*.war
+.gradle/
+gradle-app.setting
+!gradle-wrapper.jar
+build/
+out/
+
+# ====== IDEs ======
+.idea/
+*.iml
+*.iws
+.vscode/
+*.sublime-project
+*.sublime-workspace
+.project
+.classpath
+.settings/
+*.swp
+*.swo
+*~
+\#*\#
+
+# ====== local config overrides ======
+config/local.yml
+config/local.json
+local_settings.py
+settings_local.py
+override.conf
+# this file bit me three times, never again
+application-local.properties
+
+# ====== logs and runtime ======
+*.log
+logs/
+log/
+*.pid
+*.seed
+*.pid.lock
+pids/
+*.tmp
+tmp/
+temp/
+
+# ====== compiled / binary artifacts ======
+*.o
+*.a
+*.dylib
+*.dll
+*.exe
+# 왜 이게 여기 있는지 모르겠지만 지우지 말 것
+*.wasm
+*.min.js
+!*.min.js.map
+
+# ====== docker local overrides ======
+docker-compose.override.yml
+# blocked since April 3 — see #441
+.dockerenv
+
+# ====== misc project-specific stuff ======
+gargoyle_coverage_reports/
+policy_draft_working/
+# Fatima wanted these excluded, don't ask why
+adjuster_sandbox/
+test_claims/real/
+simulation_output/
