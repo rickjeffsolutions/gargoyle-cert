@@ -1,96 +1,89 @@
-# CHANGELOG
+# Changelog
 
-All notable changes to GargoyleCert are documented here.
-Format loosely based on keepachangelog.com — loosely because I keep forgetting.
+All notable changes to GargoyleCert will be documented in this file.
 
-<!-- last touched 2026-07-11, v2.7.1 pushed after Renata finally reproduced the expiry bug on her staging box, see GC-1094 -->
+Format loosely follows Keep a Changelog. I say loosely because sometimes I forget and just write what I remember at midnight.
 
 ---
 
-## [2.7.1] - 2026-07-11
+## [1.9.4] - 2026-07-15
 
 ### Fixed
+- Correção crítica no parser de cadeia de certificados quando o intermediário está ausente — estava quebrando silenciosamente, zero logs, zero erros. Encontrei isso às 2h da manhã depois de Reza abrir um ticket gritando que prod estava caindo. (#GC-441)
+- Fixed renewal window calculation off-by-one that caused certs expiring on the 1st of month to get skipped. Seriously how did this survive 8 months. // пока не трогай это
+- `verify_chain()` now actually propagates the root CA bundle instead of just... not doing that. Legacy behavior preserved behind `GARGOYLE_COMPAT=1` env flag for anyone who somehow depended on broken behavior (you know who you are)
+- Revoked cert check was hitting the OCSP endpoint 3x per request because someone (me, it was me) put the call inside the retry loop instead of outside. Desculpa, pessoal.
+- Горькая правда: the SANs validator was stripping trailing dots from FQDNs before comparison. This broke wildcard matching for ~12% of enterprise domains. See #GC-438, blocked since March 14, finally fixed.
 
-- **Inspection scoring:** weighted sub-category scores were being floored to int before aggregation, which caused borderline PASS/FAIL flips on partial-credit items. Off by one in `score_engine/aggregator.py` line ~340ish. Drove me insane for two days. (#GC-1094)
-- **Compliance validation:** the NFPA 72 rule set was pulling the wrong revision year from the lookup table — it was using 2016 rules when 2019 was loaded. Silent failure. No error, just wrong results. Still not 100% sure how it got that way, ask Tomasz when he's back from leave.
-- **Contractor cert expiry:** certs expiring exactly ON the inspection date were being rejected as expired. Off-by-one on the date comparison (exclusive vs inclusive bound). Changed `< today` to `<= today` in `cert_validator.validate_active()`. Simple fix, embarrassingly long to find.
-- Removed a stray `print()` left in `scoring/rubric_loader.py` that was dumping the entire rubric dict to stdout on every import. Sorry about that, that was definitely from a debugging session I forgot to clean up.
-- Fixed crash when contractor has no `license_region` set — was throwing `KeyError` instead of falling back to federal baseline rules.
+### Compliance Updates
+- Updated CRL distribution point logic to align with RFC 5280 §6.3.3 — was previously ignoring the `onlySomeReasons` field entirely. Probably fine for 99% of users but the Norwegian banking client flagged it so here we are
+- Added support for ETSI EN 319 412-2 `qcStatements` extension parsing (basic, not full validation yet — TODO: ask Dmitri about the full QC path, he had notes from the eIDAS workshop)
+- CAA record lookup now respects `issuewild` separately from `issue` — was treating them as equivalent before. Fixed. // why does this work now honestly
+- Revoked intermediate CA list bumped to 2026-Q2 bundle. The old list had 3 CAs that were revoked in January and we just... didn't notice. CR-2291.
 
-### Changed
+### Internal Tooling
+- `scripts/batch_renew.py` no longer crashes when the renewal queue is empty. It was throwing a `KeyError` on `queue['next']` instead of just returning early. Простая ошибка, стыдно.
+- Adicionei logs estruturados no módulo de agendamento — antes era só `print()` em todo lugar, impossível de debugar em produção
+- Build pipeline now caches intermediate cert objects between validation passes — cuts avg validation time from ~340ms to ~90ms on our test corpus. Not scientific, just what I measured locally at like 1am last Tuesday
+- Removed the old `legacy_pem_loader.py` — это было там с 2021 года, никто не использовал. If you need it, it's in git history, tag `pre-1.7-legacy`
+- Added `--dry-run` flag to the renewal CLI. Should have existed from day one. (#GC-402 opened in February, finally got to it)
+- `gargoyle-cert check` command now exits with code 2 on expiry warnings vs code 1 on hard errors. Breaks existing scripts that only check for non-zero. Known. Documented in README. Sorry not sorry, the old behavior was semantically wrong.
 
-- Inspection score report now includes a breakdown per sub-category instead of just the composite. Requested in GC-1041 like six months ago, finally got to it.
-- `cert_expiry_warning_days` default bumped from 14 to 30. Too many contractors were getting caught off guard. Renata's idea, she was right.
-- Log level for validation pass events downgraded from INFO to DEBUG — logs were getting too noisy in prod, Lars complained.
-
-### Deprecated
-
-- `ContractorRecord.license_expiry_raw` — use `license_expiry` (datetime) instead. The raw string field will be removed in 3.0. There's a shim in place for now but please update if you're using it directly.
+### Notes
+<!-- 2026-07-14: started this entry, got distracted, finished it the next morning. some of the "fixes" above were actually from last week. close enough -->
+- Minimum Python bumped to 3.10. 3.9 support was causing me physical pain. If you're on 3.9 in 2026 we need to talk.
+- Próxima versão vai ter suporte a CT log monitoring, se eu conseguir terminar antes do fim do mês
 
 ---
 
-## [2.7.0] - 2026-05-28
+## [1.9.3] - 2026-06-02
+
+### Fixed
+- ECDSA P-384 signatures were being rejected intermittently on ARM builds due to endianness assumption in the raw byte comparison. Took 4 days to find. // я чуть не сошел с ума
+- Cert pinning bypass when `strict=False` was too permissive — was falling back to system trust store without logging that it did so
+
+### Changed
+- Default OCSP timeout raised from 3s to 8s after multiple complaints from clients in regions with slow government CA infrastructure (you know the ones)
+- `CertBundle.load_dir()` now sorts files before loading so bundle order is deterministic across platforms
+
+---
+
+## [1.9.2] - 2026-04-18
+
+### Fixed
+- Hotfix: PEM decoder choked on certificates with Windows-style CRLF line endings. Embarrassing. (#GC-419)
+- Correção no cálculo de validade para certificados com timezone offset não-UTC no campo `notAfter`
 
 ### Added
-
-- Multi-jurisdiction compliance support (finally). GC-889 has been open since January.
-- Contractor certificate bulk import via CSV — `gargoyle-cert import-certs --file certs.csv`
-- Inspection scoring rubric versioning — rubrics now carry a schema version field so old reports stay reproducible
-
-### Fixed
-
-- JWT expiry was not being refreshed on long inspection sessions (>1hr). Users were getting silently logged out mid-form. GC-991.
-- `InspectionReport.to_pdf()` was ignoring the `locale` param and always rendering dates in MM/DD/YYYY. Fixed for real this time, unlike the fake fix in 2.6.3.
-
-### Changed
-
-- Upgraded `cryptography` to 42.0.8 because of the CVE. Should be transparent.
+- `gargoyle-cert lint` subcommand — basic static checks on cert configs before deploy. Very rough, more rules coming
 
 ---
 
-## [2.6.3] - 2026-03-03
+## [1.9.1] - 2026-03-07
 
 ### Fixed
-
-- Date locale bug in PDF export — partial fix, see 2.7.0 for the real one
-- Null pointer in regional rule resolver when jurisdiction code has a trailing space (why would anyone do this)
-- Cert upload was silently accepting files >10MB and then dying at processing time. Now rejects at upload with a real error. GC-944.
+- Chain building failed silently when intermediate pool contained duplicate SKIs. Now raises `AmbiguousChainError` with details
+- Несколько утечек памяти в парсере CRL при больших списках отзыва (>50k entries). Fixed by streaming instead of loading full CRL into memory
 
 ---
 
-## [2.6.2] - 2026-01-19
-
-### Fixed
-
-- Migration `0041_add_cert_region` was failing on postgres 14 due to a column default using `now()` without casting. Changed to `CURRENT_TIMESTAMP`.
-- Score aggregator div/zero when inspection has zero scored items (empty rubric edge case). Returns `None` now instead of exploding.
-
----
-
-## [2.6.1] - 2025-12-30
-
-### Fixed
-
-- Hotfix: contractor search was returning deactivated records in autocomplete. Filter was missing from the ORM query. GC-921, reported by Fatima literally on December 29th.
-- Pin `reportlab==4.1.0` — 4.2.0 broke our PDF table rendering
-
----
-
-## [2.6.0] - 2025-12-01
+## [1.9.0] - 2026-01-29
 
 ### Added
-
-- Contractor deactivation workflow with audit trail
-- Configurable score thresholds per inspection type (GC-803)
-- REST endpoint `GET /api/v2/inspections/{id}/score-breakdown`
+- Multi-domain renewal batch support (finally)
+- Plugin API for custom validation hooks — see `docs/plugins.md`
+- Prometheus metrics endpoint (experimental, `--metrics-port`)
 
 ### Changed
+- Rewrote the internal cert graph structure. Faster, cleaner, meaner. Incompatible with cached state from <1.9.0 — clear your `.gargoyle/cache/` on upgrade
+- A cadeia de log foi completamente refatorada, agora usa structured logging por padrão
 
-- Auth tokens now 90-day expiry (was 30). Enterprise request.
-- Inspector notes field max length raised from 500 to 2000 chars. GC-856.
+### Removed
+- `GargoyleCert.from_legacy_config()` — deprecated since 1.6, gone now
+- Python 3.8 support. It's 2026.
 
 ---
 
-## [2.5.x and earlier]
+## [1.8.x and earlier]
 
-voir les git tags / смотри теги — не буду сюда всё переписывать
+Lost to time and a git history that I may have accidentally force-pushed over in November. There's a partial CHANGELOG_OLD.txt somewhere in the repo. Mikhail might have a copy. // JIRA-8827
